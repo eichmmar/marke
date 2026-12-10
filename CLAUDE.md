@@ -94,6 +94,11 @@ auf den Server. Die Zugangsdaten stehen in `.env` (nicht im Git) — Vorlage:
 
 Wegen `--delete` gilt: Was lokal fehlt, wird auf dem Server gelöscht.
 
+`--no-perms` ist Pflicht: Lokal tragen die Dateien `-rwx------`. Ohne die Option
+überträgt `lftp` diese Rechte, der Webserver kann Dateien und Ordner nicht mehr
+lesen und das Portal liefert 403 (passiert am 10.12.2026). Notfalls auf dem
+Server `chmod -R go+rX assets downloads index.html` (per `lftp`).
+
 Hochgeladen wird nur das, was die Website tatsächlich braucht: `index.html`,
 `robots.txt`, `sitemap.xml`, `.htaccess`, `assets/` und `downloads/`. Alles andere hält die Ausschlussliste im Skript
 zurück — Quellen (`Ressourcen/`), Git- und Editor-Verzeichnisse, Zugangsdaten

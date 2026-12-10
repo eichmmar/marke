@@ -11,7 +11,7 @@ echo "🚀 Deploy nach ${FTP_PROTOCOL}://${FTP_HOST}${FTP_REMOTE_PATH} ..."
 
 lftp -u "${FTP_USER}","${FTP_PASS}" "${FTP_PROTOCOL}://${FTP_HOST}" << LFTP_EOF
 set ssl:verify-certificate no
-mirror --reverse --delete --verbose \
+mirror --reverse --delete --no-perms --verbose \
   --exclude "^Ressourcen/" \
   --exclude "^\.git/" \
   --exclude "^\.gitignore$" \
