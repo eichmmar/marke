@@ -24,7 +24,7 @@ const MAX_MESSAGES = 20;        // Verlaufslänge (Sicherheits-/Kostenlimit)
 const MAX_MESSAGE_CHARS = 4000; // pro Nachricht
 const MAX_TOKENS = 1024;        // Antwortlänge
 
-export default {
+const handler = {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const allowed = allowedOrigins(env);
@@ -46,6 +46,7 @@ export default {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const { success } = await env.RATE_LIMITER.limit({ key: ip });
       if (!success) {
+        logWarn('rate_limited');
         return json(
           { error: 'Zu viele Anfragen. Bitte einen Moment warten.' },
           429,
@@ -68,6 +69,7 @@ export default {
     const abteilung = typeof body.abteilung === 'string' ? body.abteilung : null;
 
     if (!env.ANTHROPIC_API_KEY) {
+      logError('config_missing', null, { missing: 'ANTHROPIC_API_KEY' });
       return json({ error: 'Server nicht konfiguriert (API-Key fehlt)' }, 500, cors);
     }
 
@@ -102,13 +104,14 @@ export default {
         },
         body: JSON.stringify(payload),
       });
-    } catch {
+    } catch (err) {
+      logError('anthropic_unreachable', err);
       return json({ error: 'Verbindung zur KI fehlgeschlagen' }, 502, cors);
     }
 
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text().catch(() => '');
-      console.error('Anthropic error', upstream.status, detail);
+      logError('anthropic_http_error', null, { status: upstream.status, detail: detail.slice(0, 500) });
       return json({ error: 'KI-Anfrage fehlgeschlagen' }, 502, cors);
     }
 
@@ -124,6 +127,37 @@ export default {
     });
   },
 };
+
+// Aeusserer Handler: faengt alles Unerwartete ab, loggt es (→ Workers Issues)
+// und liefert dem Browser eine saubere JSON-Antwort statt eines nackten 1101.
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await handler.fetch(request, env, ctx);
+    } catch (err) {
+      logError('unhandled', err, { method: request.method });
+      const origin = request.headers.get('Origin') || '';
+      const cors = corsHeaders(allowedOrigins(env).includes(origin) ? origin : '');
+      return json({ error: 'Interner Fehler. Bitte später erneut versuchen.' }, 500, cors);
+    }
+  },
+};
+
+// ── Logging (strukturiert, ohne Personendaten) ──
+
+function logError(event, err, extra = {}) {
+  console.error(JSON.stringify({
+    event,
+    error: err == null ? undefined : err instanceof Error ? err.message : String(err),
+    ...extra,
+  }));
+  // Zusätzlich das Error-Objekt loggen: Workers Issues gruppiert über den Stack.
+  if (err instanceof Error) console.error(err);
+}
+
+function logWarn(event, extra = {}) {
+  console.warn(JSON.stringify({ event, ...extra }));
+}
 
 // ── Helpers ──
 
@@ -176,9 +210,10 @@ async function getKnowledge() {
       const text = await res.text();
       if (text && text.length > 200) return text;
     }
-  } catch {
-    /* fällt auf FALLBACK_KNOWLEDGE zurück */
+  } catch (err) {
+    logError('knowledge_fetch_failed', err);
   }
+  logWarn('knowledge_fallback');
   return FALLBACK_KNOWLEDGE;
 }
 
@@ -193,6 +228,7 @@ function claudeToTextStream() {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = '';
+  let doneSent = false; // «done» genau einmal senden
 
   const send = (controller, obj) =>
     controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
@@ -219,14 +255,16 @@ function claudeToTextStream() {
         if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
           send(controller, { t: evt.delta.text });
         } else if (evt.type === 'message_stop') {
-          send(controller, { done: true });
+          if (!doneSent) { doneSent = true; send(controller, { done: true }); }
         } else if (evt.type === 'error') {
+          logError('anthropic_stream_error', null, { message: evt.error?.message, type: evt.error?.type });
           send(controller, { error: evt.error?.message || 'Unbekannter Fehler' });
         }
       }
     },
     flush(controller) {
-      send(controller, { done: true });
+      // Nur falls message_stop fehlte (z. B. Abbruch) — sonst kein zweites «done».
+      if (!doneSent) { doneSent = true; send(controller, { done: true }); }
     },
   });
 }

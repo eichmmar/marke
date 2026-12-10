@@ -2,6 +2,9 @@ name = "marke-coach"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# Fehler-Stacks mit Originalzeilen statt gebündeltem Code.
+upload_source_maps = true
+
 # Konto «Verkehrskadetten-Abteilung Albis» fest verdrahten: Das Login sieht
 # mehrere Konten, ohne diese Zeile landen deploy und `secret put` sonst in
 # unterschiedlichen Konten (→ Worker ohne API-Key → 500).
@@ -25,6 +28,13 @@ ALLOWED_ORIGINS = "https://marke.verkehrskadetten.ch,http://localhost:8080,http:
 name = "RATE_LIMITER"
 namespace_id = "1001"
 simple = { limit = 20, period = 60 }
+
+# Logs im Dashboard (Workers Logs) und Grundlage für Workers Issues / Alerts.
+[observability]
+enabled = true
+
+[observability.logs]
+head_sampling_rate = 1
 
 # Secret (nicht hier eintragen!) setzen mit:
 #   npx wrangler secret put ANTHROPIC_API_KEY
