@@ -13,6 +13,15 @@ AddCharset utf-8 .md .txt .xml .html
   RewriteRule ^(index\.html)?$ downloads/design-system.md [L,T=text/markdown]
 </IfModule>
 
+# ── index.html von Apache statt nginx ausliefern ──
+# Plesk reicht statische Dateien per X-Accel-Redirect an nginx weiter, und
+# nginx verwirft dabei die Header aus dieser Datei (Link fehlte bei GET).
+# Ein Output-Filter zwingt Apache, die Datei selbst zu senden. index.html
+# enthält keine SSI-Anweisungen («<!--#») — der Inhalt bleibt unverändert.
+<FilesMatch "^index\.html$">
+  SetOutputFilter INCLUDES
+</FilesMatch>
+
 # ── Link-Header (RFC 8288) für die Startseite ──
 <IfModule mod_headers.c>
   <FilesMatch "^(index\.html|design-system\.md)$">
