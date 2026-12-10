@@ -1,0 +1,22 @@
+# Markenportal Verkehrskadetten — Agent-Readiness
+# Apache hinter nginx. Alles in <IfModule>, damit ein fehlendes Modul keinen 500 auslöst.
+
+# ── Content-Types ──
+AddType text/markdown .md
+AddCharset utf-8 .md .txt .xml .html
+
+# ── Markdown für Agenten (Accept: text/markdown) ──
+# Die Startseite liefert dann die Wissensbasis design-system.md statt HTML.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP_ACCEPT} text/markdown [NC]
+  RewriteRule ^(index\.html)?$ downloads/design-system.md [L,T=text/markdown]
+</IfModule>
+
+# ── Link-Header (RFC 8288) für die Startseite ──
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|design-system\.md)$">
+    Header always set Link "</sitemap.xml>; rel=\"sitemap\"; type=\"application/xml\", </downloads/design-system.md>; rel=\"alternate\"; type=\"text/markdown\", </downloads/design-system.md>; rel=\"describedby\"; type=\"text/markdown\", </downloads/design-system.json>; rel=\"describedby\"; type=\"application/json\""
+    Header always append Vary Accept
+  </FilesMatch>
+</IfModule>

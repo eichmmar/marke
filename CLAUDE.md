@@ -13,13 +13,16 @@ Statisches Brand-Manual-Portal für die Dachmarke «Verkehrskadetten».
 
 ```
 index.html               ← Gesamte Seite (single scrolling page)
+robots.txt               ← Crawl-Regeln + Content-Signal (KI-Policy)
+sitemap.xml              ← Kanonische URLs (lastmod von Hand nachführen)
+.htaccess                ← Link-Header + Markdown für Agenten (Apache hinter nginx)
 crop-svg.py              ← Tool: SVG-Whitespace entfernen (viewBox anpassen)
 make-abteilungslogo.py   ← Tool: neues Abteilungslogo setzen (SVG + PDF + ZIP)
 make-farbpalette.py      ← Tool: downloads/farbpalette.ase aus den Markenfarben (CMYK)
 _generate-social.js      ← Tool: Social-Media-Karten 1080×1080 (Playwright)
 assets/
   css/style.css          ← Alle Styles, CSS Custom Properties am Anfang
-  js/main.js             ← Sticky nav (IntersectionObserver) + Farb-Clipboard
+  js/main.js             ← Sticky nav (IntersectionObserver) + Farb-Clipboard + WebMCP-Tools
   js/chat.js             ← Marken-Coach Chat-Widget (Frontend, spricht den Worker an)
   fonts/                 ← FaktBold/Normal (nur Logo/Social); Inter kommt via rsms.me CDN
   logos/                 ← Dachmarken-SVGs (viewBox auf Inhalt gercroppt)
@@ -92,7 +95,7 @@ auf den Server. Die Zugangsdaten stehen in `.env` (nicht im Git) — Vorlage:
 Wegen `--delete` gilt: Was lokal fehlt, wird auf dem Server gelöscht.
 
 Hochgeladen wird nur das, was die Website tatsächlich braucht: `index.html`,
-`assets/` und `downloads/`. Alles andere hält die Ausschlussliste im Skript
+`robots.txt`, `sitemap.xml`, `.htaccess`, `assets/` und `downloads/`. Alles andere hält die Ausschlussliste im Skript
 zurück — Quellen (`Ressourcen/`), Git- und Editor-Verzeichnisse, Zugangsdaten
 (`.env`), die Agenten-Dokumentation (`CLAUDE.md`, `SETUP.md`,
 `docs/`), die Build-Tools (`*.py`, `*.sh`, `_generate-social.js`), das
@@ -103,6 +106,29 @@ Cloudflare-Worker (`worker/`) sowie lokale Artefakte (`.playwright-mcp/`, `ruvec
 Ausgeschlossene Dateien werden von `lftp` komplett ignoriert — `--delete`
 entfernt sie also **nicht** vom Server, falls sie ein früherer Deploy
 hochgeladen hat. Solche Altlasten einmalig von Hand löschen.
+
+## Agent-Readiness
+
+Geprüft mit isitagentready.com. Umgesetzt:
+
+- **`robots.txt`** — Policy `Content-Signal: search=yes, ai-input=yes, ai-train=no`.
+  KI-Such-/Antwort-Crawler (OAI-SearchBot, ChatGPT-User, Claude-SearchBot,
+  Claude-User, PerplexityBot …) erlaubt, Trainings-Crawler (GPTBot, ClaudeBot,
+  Google-Extended, CCBot …) gesperrt. Verweist auf die Sitemap.
+- **`sitemap.xml`** — `/`, `design-system.md`, Marken-Manual, Web-Guidelines.
+  `lastmod` bei inhaltlichen Änderungen von Hand anpassen.
+- **`.htaccess`** — `Link`-Header (RFC 8288) auf der Startseite (sitemap,
+  alternate/describedby → `design-system.md`/`.json`); `Accept: text/markdown`
+  auf `/` liefert `downloads/design-system.md` als `text/markdown`. Gleiche
+  Verweise als `<link>` im `<head>` von `index.html`.
+- **WebMCP** (am Ende von `assets/js/main.js`, nur wenn `document.modelContext`
+  existiert): `get_brand_colors` (liest die Farbkarten aus dem DOM),
+  `list_abteilungen`, `get_abteilung_logos`, `select_abteilung`, `get_design_system`.
+  Die Tools lesen `ABTEILUNGEN` — eine neue Abteilung braucht hier **keine** sechste Stelle.
+
+Bewusst nicht umgesetzt: API-Catalog, MCP Server Card (keine öffentliche API,
+kein MCP-Server — der Coach-Worker ist intern), DNS-AID (DNS nicht in diesem Repo),
+ARD `ai-catalog.json` und Agent-Skills-Index (entschieden: nicht nötig).
 
 ## Marken-Coach (Chat-Agent)
 

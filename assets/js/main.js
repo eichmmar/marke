@@ -197,3 +197,96 @@ function copyColor(card) {
     showToast();
   }
 }
+
+// ── WebMCP: Werkzeuge für KI-Agenten im Browser ──
+// Nur aktiv, wenn der Browser document.modelContext anbietet. Liest dieselben
+// Daten wie die Seite (ABTEILUNGEN, Farbkarten) — keine zweite Liste pflegen.
+(function registerWebMcpTools() {
+  const mc = document.modelContext;
+  if (!mc || typeof mc.registerTool !== 'function') return;
+
+  const abs = href => new URL(href, location.href).href;
+  const result = data => ({
+    content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }]
+  });
+  const abtIds = ABTEILUNGEN.map(a => a.id);
+  const text = (card, cls) => card.querySelector(`.${cls}`)?.textContent.trim() || null;
+
+  const tools = [
+    {
+      name: 'get_brand_colors',
+      description: 'Liefert die Markenfarben der Verkehrskadetten (Rolle, Name, HEX, RGB, CMYK, Pantone). Regel: Orange vor allem für das «V» und einzelne Akzentwörter in Titeln, Blau nur als Hintergrund, Text in Schwarz oder Weiss.',
+      inputSchema: { type: 'object', properties: {} },
+      execute: async () => result([...document.querySelectorAll('.color-card[data-hex]')].map(card => ({
+        role: text(card, 'color-role'),
+        name: text(card, 'color-name'),
+        hex: card.dataset.hex,
+        rgb: text(card, 'color-rgb'),
+        cmyk: text(card, 'color-cmyk'),
+        pantone: text(card, 'color-pantone'),
+      }))),
+    },
+    {
+      name: 'list_abteilungen',
+      description: 'Listet alle Verkehrskadetten-Abteilungen mit ID und Namen, für die Logos vorliegen.',
+      inputSchema: { type: 'object', properties: {} },
+      execute: async () => result(ABTEILUNGEN.map(({ id, name }) => ({ id, name }))),
+    },
+    {
+      name: 'get_abteilung_logos',
+      description: 'Gibt die Logo-Dateien einer Abteilung zurück (SVG, PDF RGB, PDF CMYK, Social-Media-PNG, ZIP-Paket) als absolute URLs.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string', enum: abtIds, description: 'Abteilungs-ID, z. B. «albis»' } },
+        required: ['id'],
+      },
+      execute: async ({ id } = {}) => {
+        const abt = ABTEILUNGEN.find(a => a.id === id);
+        if (!abt) return result(`Unbekannte Abteilung «${id}». Gültig: ${abtIds.join(', ')}`);
+        return result({
+          id: abt.id,
+          name: abt.name,
+          zip: abs(`downloads/logos-abteilungen/${abt.id}.zip`),
+          logos: abt.logos.map(l => ({
+            variant: l.name,
+            preview: abs(l.src),
+            downloads: l.downloads.map(d => ({ format: d.label, url: abs(d.href) })),
+          })),
+        });
+      },
+    },
+    {
+      name: 'select_abteilung',
+      description: 'Stellt das Portal auf eine Abteilung um (Logos und Downloads passen sich an). Leere ID = Dachmarke.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string', enum: ['', ...abtIds], description: 'Abteilungs-ID oder leer für die Dachmarke' } },
+        required: ['id'],
+      },
+      execute: async ({ id = '' } = {}) => {
+        if (id && !abtIds.includes(id)) return result(`Unbekannte Abteilung «${id}».`);
+        const select = document.getElementById('abt-select');
+        if (select) select.value = id;
+        applyAbteilung(id);
+        setCookie('abteilung', id, 365);
+        return result(id ? `Abteilung «${ABTEILUNGEN.find(a => a.id === id).name}» ausgewählt.` : 'Dachmarke ausgewählt.');
+      },
+    },
+    {
+      name: 'get_design_system',
+      description: 'Lädt das vollständige Design-System der Verkehrskadetten als Markdown (Marke, Logo-Regeln, Farben, Typografie, Bildsprache, Tonalität). Verbindliche Wissensbasis.',
+      inputSchema: { type: 'object', properties: {} },
+      execute: async () => {
+        const res = await fetch('downloads/design-system.md');
+        if (!res.ok) return result(`Design-System nicht ladbar (HTTP ${res.status}).`);
+        return result(await res.text());
+      },
+    },
+  ];
+
+  tools.forEach(tool => {
+    try {
+      Promise.resolve(mc.registerTool(tool)).catch(() => {});
+    } catch (_) { /* Browser-Implementierung abweichend — Seite nicht stören */ }
+  });
+})();

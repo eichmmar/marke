@@ -1,0 +1,28 @@
+# Markenportal Verkehrskadetten — https://marke.verkehrskadetten.ch
+# Policy: Suche und KI-Antworten erlaubt, KI-Training nicht.
+
+User-agent: *
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+# KI-Suche / Antworten von Assistenten — erlaubt
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+# KI-Training — gesperrt
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: meta-externalagent
+User-agent: Bytespider
+Disallow: /
+
+Sitemap: https://marke.verkehrskadetten.ch/sitemap.xml
